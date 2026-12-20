@@ -159,6 +159,7 @@ private object LiveBrowserState {
 }
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
 fun BrowserPanel(ui: UiState, modifier: Modifier = Modifier) {
     val b = ui.browser
     Column(modifier.background(Pal.bg).padding(4.dp)) {
