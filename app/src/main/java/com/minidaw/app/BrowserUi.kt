@@ -1,4 +1,6 @@
 package com.minidaw.app
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.clip
 
 import android.content.Context
 import androidx.compose.foundation.rememberScrollState
@@ -157,6 +159,7 @@ private object LiveBrowserState {
     val tags = mutableStateMapOf<String, Int>()
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 fun BrowserPanel(ui: UiState, modifier: Modifier = Modifier) {
     val b = ui.browser
     Column(modifier.background(Pal.bg).padding(4.dp)) {
@@ -257,7 +260,7 @@ fun BrowserPanel(ui: UiState, modifier: Modifier = Modifier) {
                                 Text("🎹", fontSize = 11.sp)
                                 Text(name, color = Pal.text, fontSize = 11.sp, modifier = Modifier.weight(1f), maxLines = 1)
                                 Btn("Load", false, Modifier.width(44.dp).height(22.dp), Pal.orange) {
-                                    val tr = target?.takeIf { it.isInst } ?: run { ui.addTrack(1); ui.tracks.lastOrNull { it.exists } }
+                                    val tr = target?.takeIf { it.isInst } ?: run { ui.addTrack(1); ui.tracks.lastOrNull { it.cfg[0] > 0.5f } }
                                     if (tr != null) { ui.selTrack = tr.id; ui.setInstType(tr, idx) }
                                 }
                             }
@@ -270,7 +273,7 @@ fun BrowserPanel(ui: UiState, modifier: Modifier = Modifier) {
                                 Text("🎛", fontSize = 11.sp)
                                 Text(name, color = Pal.text, fontSize = 11.sp, modifier = Modifier.weight(1f), maxLines = 1)
                                 Btn("+ FX", false, Modifier.width(44.dp).height(22.dp), Pal.blue) {
-                                    val tr = target ?: ui.tracks.firstOrNull { it.exists }
+                                    val tr = target ?: ui.tracks.firstOrNull { it.cfg[0] > 0.5f }
                                     if (tr != null) { val freeSlot = (0 until 4).firstOrNull { tr.cfg[17 + it].toInt() < 0 } ?: 0; ui.setFxType(tr, freeSlot, idx); LiveUi.openDetail(1) }
                                 }
                             }
