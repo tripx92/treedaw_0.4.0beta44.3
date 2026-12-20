@@ -229,7 +229,7 @@ fun BrowserPanel(ui: UiState, modifier: Modifier = Modifier) {
         }
         val target = ui.selectedTrack
         Row(Modifier.fillMaxWidth().weight(1f).padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Column(Modifier.width(104.dp).fillMaxHeight().background(Pal.panel).padding(4.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(Modifier.width(86.dp).fillMaxHeight().background(Pal.panel).padding(4.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("COLLECTIONS", color = Pal.dim, fontSize = 9.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
                 LiveBrowserState.colNames.forEachIndexed { idx, cname ->
                     val active = LiveBrowserState.selCollection == idx

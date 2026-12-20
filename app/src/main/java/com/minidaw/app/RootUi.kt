@@ -87,7 +87,25 @@ fun Root(ui: UiState) {
         if (ui.tab != 2) TopBar(ui)   // в редакторе клипа (CLP) глобальная панель скрыта: +34 dp под волну; транспорт есть в шапке CLP
         Row(Modifier.weight(1f).fillMaxWidth()) {
             val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 640   // портретная ориентация
-            if (ui.showBrowser && !narrow) BrowserPanel(ui, Modifier.width(190.dp).fillMaxHeight())      // слева, как в Live
+            if (ui.showBrowser && !narrow) {
+                var brW by remember { mutableFloatStateOf(360f) }
+                val dens = androidx.compose.ui.platform.LocalDensity.current
+                BrowserPanel(ui, Modifier.width(brW.dp).fillMaxHeight())
+                Box(Modifier.width(5.dp).fillMaxHeight().background(Pal.frame)
+                    .pointerInput(Unit) {
+                        androidx.compose.foundation.gestures.detectHorizontalDragGestures { ch, dx ->
+                            ch.consume()
+                            brW = (brW + dx / dens.density).coerceIn(240f, 680f)
+                        }
+                    }
+                    .pointerInput(Unit) {
+                        androidx.compose.foundation.gestures.detectTapGestures(onDoubleTap = { brW = 360f })
+                    },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(Modifier.width(1.dp).height(36.dp).background(Pal.dim))
+                }
+            }
             Column(Modifier.weight(1f).fillMaxHeight()) {
               if (narrow && ui.showBrowser) BrowserPanel(ui, Modifier.weight(1f).fillMaxWidth()) else {
                 Box(Modifier.weight(1f).fillMaxWidth()) {
