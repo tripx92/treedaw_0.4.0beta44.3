@@ -5,6 +5,7 @@
 #include "StageFx.h"
 #include "VocalStrip.h"
 #include "Eq8.h"
+#include "MbRack.h"
 #include "Looplet.h"
 
 namespace mdaw {
@@ -209,6 +210,7 @@ inline Effect* makeEffect(int type) {
         case 22: e = new FxVocalStrip(); break;
         case 23: e = new FxEq8(); break;
         case 24: e = new FxLooplet(); break;
+        case 25: e = new FxMbRack(); break;
         default: return nullptr;
     }
     e->type = type;
