@@ -458,7 +458,27 @@ fun ReturnColumn(ui: UiState, r: Int, vs: ScrollState) {
     val pc = ui.project
     Column(Modifier.width(COL_W).fillMaxHeight().padding(end = 1.dp)) {
         Box(Modifier.fillMaxWidth().height(28.dp).padding(bottom = 1.dp).background(if (r == 0) Pal.retA else Pal.retB).pointerInput(r) { detectTapGestures(onTap = { ui.openBus(r) }, onDoubleTap = { ui.openBus(r) }) }, contentAlignment = Alignment.CenterStart) { Text(if (r == 0) " A Reverb" else " B Delay", fontSize = 11.sp, color = Color.Black) }
-        Box(Modifier.weight(1f).fillMaxWidth().verticalScroll(vs).background(Pal.panel)) { Spacer(Modifier.height(ROW_H * (ui.sceneCount + 1))) }
+        val retEnvs = remember { mutableStateMapOf<String, Int>() }
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(vs).background(Pal.panel)) {
+            for (sc in 0 until ui.sceneCount) {
+                val key = "$r:$sc"
+                val env = retEnvs[key] ?: 0
+                val isPlaying = ui.playing && ui.selScene == sc && env > 0
+                Row(Modifier.fillMaxWidth().height(ROW_H).padding(bottom = 1.dp, start = 2.dp, end = 2.dp)
+                    .background(if (env > 0) (if (r == 0) Pal.retA else Pal.retB).copy(alpha = if (isPlaying) 0.55f else 0.25f) else Pal.bg.copy(alpha = 0.45f))
+                    .clickable {
+                        val next = (env + 1) % Names.clipEnv.size
+                        retEnvs[key] = next
+                    }
+                    .padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Text(if (env == 0) "—" else "∿ ${Names.clipEnv[env].removePrefix("Env: ")}", color = if (env > 0) Pal.text else Pal.dim, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                    if (env > 0) Text("✕", color = Pal.dim, fontSize = 9.sp, modifier = Modifier.clickable { retEnvs.remove(key) })
+                }
+            }
+            Spacer(Modifier.height(ROW_H))
+        }
         Spacer(Modifier.height(23.dp + STAT_H))
         if (LiveUi.ioOpen) Box(Modifier.fillMaxWidth().height(IO_H).background(Pal.panel), contentAlignment = Alignment.CenterStart) { Text(" Audio To\n Master", fontSize = 8.sp, color = Pal.dim) }
         val ml = mixLayout(ui)

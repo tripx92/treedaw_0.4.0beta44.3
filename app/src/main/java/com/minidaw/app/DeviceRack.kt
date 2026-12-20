@@ -434,6 +434,21 @@ private fun TrackCard(ui: UiState, t: TrackUi) {
 
 // ------------------------------------------------------------------ модуляторы
 @Composable
+private object MacroCurves {
+    val names = listOf("Lin", "Exp", "Log", "S-Crv", "Step4")
+    val curves = mutableStateMapOf<String, Int>() // "tid:slot" -> 0..4
+    fun map(curve: Int, x: Float): Float {
+        val v = x.coerceIn(0f, 1f)
+        return when (curve) {
+            1 -> v * v
+            2 -> kotlin.math.sqrt(v)
+            3 -> v * v * (3f - 2f * v)
+            4 -> kotlin.math.floor(v * 3.99f) / 3f
+            else -> v
+        }
+    }
+}
+
 private fun ModCard(ui: UiState, t: TrackUi, slot: Int) {
     val c = t.cfg; val b = 80 + slot * 13; val type = c[b].toInt(); val col = MOD_COLORS[slot]; val binding = ui.modBind == slot
     val cur by rememberUpdatedState(ui); val tt by rememberUpdatedState(t)
@@ -462,7 +477,33 @@ private fun ModCard(ui: UiState, t: TrackUi, slot: Int) {
                 Knob(if (sync) "Div" else "Rate", rate, if (sync) Names.div[min(7, (rate * 8f).toInt())] else String.format(java.util.Locale.US, "%.2f Hz", 0.05f * 400f.pow(rate)), col, { ui.setMod(t, slot, 1, it) }, knob = 40.dp)
             }
             if (type == 3) Knob("Gain", c[b + 1], String.format(java.util.Locale.US, "%.2f", c[b + 1]), col, { ui.setMod(t, slot, 1, it) }, knob = 40.dp)
-            if (type == 4) Knob(t.macroNames[slot], c[b + 4], String.format(java.util.Locale.US, "%.2f", c[b + 4]), col, { ui.setMod(t, slot, 4, it) }, knob = 44.dp, default = 0f)
+            if (type == 4) {
+                val cKey = "${t.id}:$slot"
+                val cv = MacroCurves.curves[cKey] ?: 0
+                var rawPos by remember(t.id, slot) { mutableFloatStateOf(c[b + 4]) }
+                Knob(t.macroNames[slot], rawPos, String.format(java.util.Locale.US, "%.2f", c[b + 4]), col, { x ->
+                    rawPos = x
+                    ui.setMod(t, slot, 4, MacroCurves.map(cv, x))
+                }, knob = 44.dp, default = 0f)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Chooser(MacroCurves.names, cv, { nc ->
+                        MacroCurves.curves[cKey] = nc
+                        ui.setMod(t, slot, 4, MacroCurves.map(nc, rawPos))
+                    }, Modifier.fillMaxWidth().height(20.dp))
+                    Canvas(Modifier.fillMaxWidth().height(26.dp).background(Pal.bg, RoundedCornerShape(2.dp))) {
+                        val w = size.width; val h = size.height; val path = Path()
+                        for (i in 0..24) {
+                            val px = i / 24f; val py = MacroCurves.map(cv, px)
+                            val xx = px * w; val yy = h - 2f - py * (h - 4f)
+                            if (i == 0) path.moveTo(xx, yy) else path.lineTo(xx, yy)
+                        }
+                        drawPath(path, col, style = Stroke(1.5f.dp.toPx()))
+                        val cx = rawPos.coerceIn(0f, 1f) * w
+                        val cy = h - 2f - MacroCurves.map(cv, rawPos) * (h - 4f)
+                        drawCircle(Color.White, 3f.dp.toPx(), Offset(cx, cy))
+                    }
+                }
+            }
         }
         if (type == 1) Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             Chooser(Names.lfoShape, c[b + 2].toInt(), { ui.setMod(t, slot, 2, it.toFloat()) }, Modifier.weight(1f))
