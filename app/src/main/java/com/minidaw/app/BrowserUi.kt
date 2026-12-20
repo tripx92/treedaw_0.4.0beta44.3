@@ -149,7 +149,6 @@ fun UiState.browserPreview(e: Entry) {
     }
 }
 
-@Composable
 private object LiveBrowserState {
     val colNames = listOf("Red", "Orange", "Yellow", "Green", "Blue", "Purple", "Gray")
     val colColors = listOf(Color(0xFFFF4D4D), Color(0xFFFF9E2C), Color(0xFFFFD83B), Color(0xFF39D96C), Color(0xFF47A8FF), Color(0xFFB36BFF), Color(0xFF9AA3AD))
