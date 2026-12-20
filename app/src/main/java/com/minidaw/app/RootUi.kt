@@ -1,4 +1,8 @@
 package com.minidaw.app
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.pointerInput
 
 import android.content.Intent
 import android.net.Uri
