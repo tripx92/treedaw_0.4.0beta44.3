@@ -31,7 +31,7 @@ import kotlin.math.roundToInt
 private val ROW = 46.dp
 private val LANE_H = 54.dp
 private val RULER = 44.dp
-private val HEAD_W = 96.dp
+private val HEAD_W = 166.dp
 private val laneNames = listOf("Volume", "Pan", "Send A", "Send B", "Cutoff", "Master Vol", "Tempo", "Delay", "Send A Pre", "Send B Pre")
 private val toolNames = listOf("Pointer", "Time Sel", "Knife", "Pencil", "Eraser")
 private val cuePresets = listOf("Intro", "Build", "Drop", "Break", "Outro", "Verse", "Chorus")
@@ -114,9 +114,50 @@ fun ArrangeView(ui: UiState) {
             Column(Modifier.width(HEAD_W).fillMaxHeight()) {
                 Spacer(Modifier.height(RULER))
                 Column(Modifier.verticalScroll(ui.arrVs)) {
-                    for (t in vis) {
-                        Box(Modifier.fillMaxWidth().height(ROW).padding(bottom = 1.dp).background(t.colorC.copy(alpha = 0.85f)).clickable { ui.selTrack = t.id }.padding(3.dp)) {
-                            Text(t.name, color = Color.Black, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    vis.forEachIndexed { idx, t ->
+                        val isSel = ui.selTrack == t.id
+                        val active = t.cfg[7] > 0.5f
+                        val solo = t.cfg[8] > 0.5f
+                        Row(Modifier.fillMaxWidth().height(ROW).padding(bottom = 1.dp)
+                            .background(if (isSel) Pal.panel2 else Pal.panel)
+                            .border(if (isSel) 1.dp else 0.dp, if (isSel) Pal.orange.copy(alpha = 0.7f) else Color.Transparent)
+                            .clickable { ui.selTrack = t.id }
+                            .padding(end = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            // Цветная полоса дорожки слева (как в Ableton)
+                            Box(Modifier.width(5.dp).fillMaxHeight().background(t.colorC))
+                            Column(Modifier.weight(1f).fillMaxHeight().padding(horizontal = 4.dp, vertical = 2.dp), verticalArrangement = Arrangement.Center) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    if (t.isGroup) {
+                                        Text(if (t.folded) "▸" else "▾", color = Pal.text, fontSize = 10.sp, modifier = Modifier.clickable { t.folded = !t.folded })
+                                    }
+                                    Text(t.name, color = if (isSel) Color.White else Pal.text, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                // Мини-фейдер громкости (горизонтальный) + уровень сигнала
+                                Row(Modifier.fillMaxWidth().height(12.dp).padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Canvas(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(2.dp)).background(Color(0xFF0A0D12))
+                                        .pointerInput(t.id) {
+                                            detectDragGestures { ch, _ -> ch.consume(); ui.setTrack(t, Native.T_VOL, (ch.position.x / size.width.toFloat()).coerceIn(0f, 1f)) }
+                                        }
+                                        .pointerInput(t.id) {
+                                            detectTapGestures(onDoubleTap = { ui.setTrack(t, Native.T_VOL, 0.85f) }) { o -> ui.setTrack(t, Native.T_VOL, (o.x / size.width.toFloat()).coerceIn(0f, 1f)) }
+                                        }
+                                    ) {
+                                        ui.tick
+                                        val pk = max(ui.snap[Native.SNAP_HDR + t.id * Native.SNAP_TRK], ui.snap[Native.SNAP_HDR + t.id * Native.SNAP_TRK + 1]).coerceIn(0f, 1f)
+                                        drawRect(Pal.green.copy(alpha = 0.55f), Offset.Zero, Size(size.width * pk, size.height))
+                                        val vx = t.cfg[3].coerceIn(0f, 1f) * size.width
+                                        drawLine(Pal.orange, Offset(vx, 0f), Offset(vx, size.height), 2f)
+                                    }
+                                }
+                            }
+                            // Кнопки Mute (номер), Solo, Arm справа (в стиле Ableton Arrangement)
+                            Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Btn("${idx + 1}", active, Modifier.width(20.dp).height(20.dp), Pal.yellow) { ui.setTrack(t, Native.T_ACTIVE, if (active) 0f else 1f) }
+                                Btn("S", solo, Modifier.width(20.dp).height(20.dp), Pal.blue) { ui.setTrack(t, Native.T_SOLO, if (solo) 0f else 1f) }
+                                if (!t.isGroup) Btn("●", t.armed, Modifier.width(20.dp).height(20.dp), Pal.red) { ui.setTrack(t, Native.T_ARM, if (t.armed) 0f else 1f) }
+                            }
                         }
                         if (ui.selTrack == t.id) Box(Modifier.fillMaxWidth().height(LANE_H).background(Pal.panel2).padding(3.dp)) { Text("▸ ${laneNames[a.laneParam]}" + (if (a.laneParam in 5..6) " (global)" else ""), color = Pal.green, fontSize = 10.sp) }
                     }
@@ -322,6 +363,30 @@ private fun TrackRow(ui: UiState, t: TrackUi, dens: androidx.compose.ui.unit.Den
             detectDragGestures(onDragStart = { o -> var b = o.x / dens.density / a.zoom; if (a.snap > 0f) b = (b / a.snap).roundToInt() * a.snap; a.selStart = b; a.selEnd = b }) { ch, _ ->
                 ch.consume(); var b = ch.position.x / dens.density / a.zoom; if (a.snap > 0f) b = (b / a.snap).roundToInt() * a.snap
                 if (b >= a.selStart) a.selEnd = b else { a.selEnd = a.selStart; a.selStart = b }
+            }
+        })
+        if (a.tool == 3) Box(Modifier.fillMaxSize().pointerInput(t.id, a.zoom) {   // Draw Mode (✎): протяжка рисует клип нужной длины
+            var created: Place? = null; var startB = 0f
+            detectDragGestures(
+                onDragStart = { o ->
+                    ui.selTrack = t.id
+                    val sc = if (ui.selScene >= 0 && !t.clips[ui.selScene].empty) ui.selScene else t.clips.indexOfFirst { !it.empty }
+                    if (sc >= 0) {
+                        var b = o.x / dens.density / a.zoom; if (a.snap > 0f && !MouseMods.shift) b = (b / a.snap).roundToInt() * a.snap
+                        startB = max(0f, b)
+                        val st = (if (a.snap > 0f) a.snap else 1f).coerceAtLeast(0.25f)
+                        val pl = Place(t.id, sc, startB, st)
+                        a.places.add(pl); a.selPlace = pl; created = pl
+                    }
+                },
+                onDragEnd = { if (created != null) { created = null; ui.arrPush() } },
+                onDragCancel = { created?.let { a.places.remove(it) }; created = null }
+            ) { ch, _ ->
+                val pl = created ?: return@detectDragGestures; ch.consume()
+                var b = ch.position.x / dens.density / a.zoom; if (a.snap > 0f && !MouseMods.shift) b = (b / a.snap).roundToInt() * a.snap
+                val st = (if (a.snap > 0f && !MouseMods.shift) a.snap else 0.25f).coerceAtLeast(0.25f)
+                pl.start = min(startB, max(0f, b))
+                pl.len = max(st, kotlin.math.abs(max(0f, b) - startB))
             }
         })
         Canvas(Modifier.fillMaxSize()) {   // сетка
