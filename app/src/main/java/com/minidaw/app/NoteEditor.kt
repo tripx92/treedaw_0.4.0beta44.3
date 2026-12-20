@@ -359,16 +359,29 @@ fun PianoRoll(ui: UiState, t: TrackUi, s: Int, readOnly: Boolean, modifier: Modi
                         if (i < 0) {
                             if (v.mode == 0) {
                                 sel.clear()
+                                fun qSnap(b: Float) = if (MouseMods.shift) max(0f, b) else v.snap(b)
+                                fun qFloor(b: Float) = if (MouseMods.shift) max(0f, b) else v.floorSnap(b)
                                 when (intent(down, slop, longMs, false)) {
                                     1 -> if (notes.size < 512) {
-                                        val st = v.floorSnap(v.beatAt(down.position.x)).coerceIn(0f, 511f); val p = snapPitch(v.rows[v.rowAt(down.position.y)])
-                                        notes.add(floatArrayOf(st, lastLen, p.toFloat(), 100f)); sel.add(notes.size - 1); commit()
+                                        val st = qFloor(v.beatAt(down.position.x)).coerceIn(0f, 511f); val p = snapPitch(v.rows[v.rowAt(down.position.y)])
+                                        notes.add(floatArrayOf(st, v.grid, p.toFloat(), 100f)); sel.add(notes.size - 1); commit()
                                     }
                                     2 -> if (notes.size < 512) {
-                                        val st = v.floorSnap(v.beatAt(down.position.x)).coerceIn(0f, 511f); val p = snapPitch(v.rows[v.rowAt(down.position.y)])
-                                        notes.add(floatArrayOf(st, v.grid, p.toFloat(), 100f)); val ix = notes.size - 1
-                                        val r = track(id) { q -> val nl = max(v.grid, v.snap(v.beatAt(q.x)) - st); notes[ix] = floatArrayOf(st, nl, p.toFloat(), 100f); lastLen = nl }
-                                        if (r == 1) { notes.removeAt(ix); pinch(v) } else { sel.add(ix); commit() }
+                                        // Режим Draw (Ableton-style): протяжка рисует ноты по шагам сетки с высотой под курсором
+                                        var lastCell = -1
+                                        fun paintStep(px: Float, py: Float) {
+                                            if (notes.size >= 512) return
+                                            val st = qFloor(v.beatAt(px)).coerceIn(0f, 511f)
+                                            val cell = (st / max(0.03125f, v.grid)).roundToInt()
+                                            if (cell == lastCell) return
+                                            lastCell = cell
+                                            val p = snapPitch(v.rows[v.rowAt(py)])
+                                            val ex = notes.indexOfFirst { abs(it[0] - st) < 1e-3f && it[2].toInt() == p }
+                                            if (ex < 0) { notes.add(floatArrayOf(st, v.grid, p.toFloat(), 100f)); sel.add(notes.size - 1); v.rev++ }
+                                        }
+                                        paintStep(down.position.x, down.position.y)
+                                        val r = track(id) { q -> paintStep(q.x, q.y) }
+                                        if (r == 1) pinch(v) else commit()
                                     }
                                     3 -> pinch(v)
                                 }
@@ -406,10 +419,14 @@ fun PianoRoll(ui: UiState, t: TrackUi, s: Int, readOnly: Boolean, modifier: Modi
                                 val r = track(id) { q ->
                                     val dxB = (q.x - down.position.x) / v.bw
                                     if (resize) {
-                                        for ((k, ix) in idxs.withIndex()) { val o = origs[k]; notes[ix] = floatArrayOf(o[0], max(v.grid, v.snap(o[1] + dxB)), o[2], o[3]) }
+                                        for ((k, ix) in idxs.withIndex()) {
+                                            val o = origs[k]
+                                            val nl = if (MouseMods.shift) max(0.03125f, o[1] + dxB) else max(v.grid, v.snap(o[1] + dxB))
+                                            notes[ix] = floatArrayOf(o[0], nl, o[2], o[3])
+                                        }
                                         lastLen = notes[i][1]
                                     } else {
-                                        var ds = v.snap(n0[0] + dxB) - n0[0]; val minS = origs.minOf { it[0] }; if (minS + ds < 0f) ds = -minS
+                                        var ds = if (MouseMods.shift) dxB else (v.snap(n0[0] + dxB) - n0[0]); val minS = origs.minOf { it[0] }; if (minS + ds < 0f) ds = -minS
                                         val dRows = Math.round((q.y - down.position.y) / v.rh)
                                         for ((k, ix) in idxs.withIndex()) { val o = origs[k]; notes[ix] = floatArrayOf(o[0] + ds, o[1], movePitch(o[2].toInt(), dRows, idxs.size == 1).toFloat(), o[3]) }
                                     }
@@ -431,12 +448,13 @@ fun PianoRoll(ui: UiState, t: TrackUi, s: Int, readOnly: Boolean, modifier: Modi
                     else drawRect(Color(0xFF05080C), Offset(0f, y), Size(w, v.rh))
                     if (p % 12 == 0) drawLine(Pal.line, Offset(0f, y + v.rh), Offset(w, y + v.rh), 1f)
                 }
-                // сетка
-                var step = 0.0625f; while (step * v.bw < 16f * d && step < 32f) step *= 2f
+                // сетка: строго соответствует выбранному шагу v.grid (включая триоли)
+                var step = v.grid.coerceAtLeast(0.03125f)
+                while (step * v.bw < 9f * d && step < 32f) step *= 2f
                 var b = floor(v.sx / v.bw / step) * step
                 while (b * v.bw - v.sx < w) {
-                    val x = b * v.bw - v.sx; val bar = abs(b / 4f - round(b / 4f)) < 1e-4f; val beat = abs(b - round(b)) < 1e-4f
-                    drawLine(if (bar) Pal.line else Pal.line.copy(alpha = if (beat) 0.5f else 0.22f), Offset(x, 0f), Offset(x, h), 1f); b += step
+                    val x = b * v.bw - v.sx; val bar = abs(b / 4f - round(b / 4f)) < 1e-3f; val beat = abs(b - round(b)) < 1e-3f
+                    drawLine(if (bar) Pal.orange.copy(alpha = 0.65f) else Pal.line.copy(alpha = if (beat) 0.55f else 0.26f), Offset(x, 0f), Offset(x, h), if (bar) 1.3f else 1f); b += step
                 }
                 // затемнение вне региона Start..End и до Loop Start (первый проход)
                 val xs = sB * v.bw - v.sx; val xe = eB * v.bw - v.sx; val xl = lB * v.bw - v.sx
