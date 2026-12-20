@@ -93,13 +93,13 @@ fun Root(ui: UiState) {
                 BrowserPanel(ui, Modifier.width(brW.dp).fillMaxHeight())
                 Box(Modifier.width(5.dp).fillMaxHeight().background(Pal.frame)
                     .pointerInput(Unit) {
-                        androidx.compose.foundation.gestures.detectHorizontalDragGestures { ch, dx ->
+                        detectHorizontalDragGestures { ch: PointerInputChange, dx: Float ->
                             ch.consume()
                             brW = (brW + dx / dens.density).coerceIn(240f, 680f)
                         }
                     }
                     .pointerInput(Unit) {
-                        androidx.compose.foundation.gestures.detectTapGestures(onDoubleTap = { brW = 360f })
+                        detectTapGestures(onDoubleTap = { brW = 360f })
                     },
                     contentAlignment = Alignment.Center
                 ) {

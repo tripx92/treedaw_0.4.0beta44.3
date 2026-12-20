@@ -433,7 +433,6 @@ private fun TrackCard(ui: UiState, t: TrackUi) {
 }
 
 // ------------------------------------------------------------------ модуляторы
-@Composable
 private object MacroCurves {
     val names = listOf("Lin", "Exp", "Log", "S-Crv", "Step4")
     val curves = mutableStateMapOf<String, Int>() // "tid:slot" -> 0..4
@@ -449,6 +448,7 @@ private object MacroCurves {
     }
 }
 
+@Composable
 private fun ModCard(ui: UiState, t: TrackUi, slot: Int) {
     val c = t.cfg; val b = 80 + slot * 13; val type = c[b].toInt(); val col = MOD_COLORS[slot]; val binding = ui.modBind == slot
     val cur by rememberUpdatedState(ui); val tt by rememberUpdatedState(t)
