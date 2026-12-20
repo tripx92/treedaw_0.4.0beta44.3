@@ -50,6 +50,7 @@ fun ArrangeView(ui: UiState) {
         // ---- панель инструментов
         Row(Modifier.fillMaxWidth().height(34.dp).background(Pal.panel).horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Btn("● REC", a.recording, Modifier.width(56.dp).height(26.dp), Pal.red) { ui.arrSetRecord(!a.recording) }
+            Btn("● Auto", CaptureAuto.armed, Modifier.width(56.dp).height(26.dp), Pal.red) { CaptureAuto.armed = !CaptureAuto.armed }
             Btn("ARR ▶", a.on, Modifier.width(54.dp).height(26.dp), Pal.green) { ui.arrSetOn(!a.on) }
             Btn("|◀", false, Modifier.width(30.dp).height(26.dp)) { ui.arrSeek(0f) }
             Chooser(toolNames, a.tool, { a.tool = it }, Modifier.width(84.dp).height(26.dp))
