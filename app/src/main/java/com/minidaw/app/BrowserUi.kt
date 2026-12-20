@@ -148,6 +148,15 @@ fun UiState.browserPreview(e: Entry) {
 }
 
 @Composable
+private object LiveBrowserState {
+    val colNames = listOf("Red", "Orange", "Yellow", "Green", "Blue", "Purple", "Gray")
+    val colColors = listOf(Color(0xFFFF4D4D), Color(0xFFFF9E2C), Color(0xFFFFD83B), Color(0xFF39D96C), Color(0xFF47A8FF), Color(0xFFB36BFF), Color(0xFF9AA3AD))
+    val categories = listOf("All", "Audio", "Drums", "MIDI", "Video", "Instruments", "Audio FX")
+    var selCollection by mutableIntStateOf(-1)
+    var selCategory by mutableIntStateOf(0)
+    val tags = mutableStateMapOf<String, Int>()
+}
+
 fun BrowserPanel(ui: UiState, modifier: Modifier = Modifier) {
     val b = ui.browser
     Column(modifier.background(Pal.bg).padding(4.dp)) {
@@ -216,18 +225,94 @@ fun BrowserPanel(ui: UiState, modifier: Modifier = Modifier) {
             }
         }
         val target = ui.selectedTrack
-        Text(smartHint(target, ui.selScene), color = Pal.dim, fontSize = 10.sp, maxLines = 2)
-        LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false)) {
-            items((if (b.src == 1) b.project else if (b.flat) b.picked else b.entries).filter { b.query.isBlank() || it.name.contains(b.query, ignoreCase = true) }.let { l -> if (b.simRef != null && !b.flat && b.src != 1) l.sortedWith(compareBy({ !it.isDir }, { -(b.simScore[it.docId] ?: -1f) })) else l }) { e ->
-                Row(Modifier.fillMaxWidth().height(28.dp).pointerInput(e.docId, b.autoPrev) { detectTapGestures(onTap = { if (e.isDir) { b.stack.add(e.docId to e.name); ui.browserRefresh() } else if (b.autoPrev && e.name.substringAfterLast('.', "").lowercase().let { it != "mid" && it != "midi" }) ui.browserPreview(e) }, onDoubleTap = { if (!e.isDir) { if (isVideoFileName(e.name)) ui.loadVideoFromBrowser(e.name, e.uri) else ui.smartLoad(e) } }) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (e.isDir) Text("📁", fontSize = 12.sp, modifier = Modifier.width(24.dp))
-                    else Btn(if (b.previewing == e.docId) "■" else "▶", b.previewing == e.docId, Modifier.width(24.dp).height(22.dp), Pal.green) { if (e.name.substringAfterLast('.', "").lowercase().let { it != "mid" && it != "midi" }) ui.browserPreview(e) }
-                    Text(e.name, color = Pal.text, fontWeight = if (e.isDir) androidx.compose.ui.text.font.FontWeight.Bold else null, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                    val isMid = e.name.substringAfterLast('.', "").lowercase().let { it == "mid" || it == "midi" }
-                    val isVid = isVideoFileName(e.name)
-                    if (!e.isDir && b.simRef != null && !b.flat && b.src != 1) b.simScore[e.docId]?.let { sc -> Text("${sc.roundToInt()}%", color = if (e.docId == b.simRef) Pal.orange else Pal.green, fontSize = 10.sp, modifier = Modifier.width(34.dp)) }
-                    if (!e.isDir && !isMid && !isVid && !b.flat && b.src != 1) Btn("≈", b.simRef == e.docId, Modifier.width(24.dp).height(22.dp), Pal.orange) { ui.browserSimilar(e) }
-                    if (!e.isDir) Btn(if (isVid) "🎬" else "Load", false, Modifier.width(38.dp).height(22.dp), if (isVid) Pal.orange else Pal.blue) { if (isVid) ui.loadVideoFromBrowser(e.name, e.uri) else ui.smartLoad(e) }
+        Row(Modifier.fillMaxWidth().weight(1f).padding(top = 2.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.width(104.dp).fillMaxHeight().background(Pal.panel).padding(4.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text("COLLECTIONS", color = Pal.dim, fontSize = 9.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                LiveBrowserState.colNames.forEachIndexed { idx, cname ->
+                    val active = LiveBrowserState.selCollection == idx
+                    Row(Modifier.fillMaxWidth().height(20.dp).clip(RoundedCornerShape(3.dp)).background(if (active) Pal.btn else Color.Transparent)
+                        .clickable { LiveBrowserState.selCollection = if (active) -1 else idx }.padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Box(Modifier.size(8.dp).clip(RoundedCornerShape(2.dp)).background(LiveBrowserState.colColors[idx]))
+                        Text(cname, color = Pal.text, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                Box(Modifier.fillMaxWidth().height(1.dp).background(Pal.line))
+                Text("CATEGORIES", color = Pal.dim, fontSize = 9.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, modifier = Modifier.padding(top = 2.dp))
+                LiveBrowserState.categories.forEachIndexed { idx, catName ->
+                    val active = LiveBrowserState.selCategory == idx && LiveBrowserState.selCollection < 0
+                    Row(Modifier.fillMaxWidth().height(21.dp).clip(RoundedCornerShape(3.dp)).background(if (active) Pal.orange else Color.Transparent)
+                        .clickable { LiveBrowserState.selCategory = idx; LiveBrowserState.selCollection = -1 }.padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Text(catName, color = Pal.text, fontSize = 10.sp, fontWeight = if (active) androidx.compose.ui.text.font.FontWeight.Bold else null, maxLines = 1)
+                    }
+                }
+            }
+            Column(Modifier.weight(1f).fillMaxHeight()) {
+                Text(smartHint(target, ui.selScene), color = Pal.dim, fontSize = 10.sp, maxLines = 2)
+                if (LiveBrowserState.selCategory == 5 && LiveBrowserState.selCollection < 0) {
+                    LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
+                        items(Names.inst.mapIndexed { i, n -> i to n }.filter { b.query.isBlank() || it.second.contains(b.query, ignoreCase = true) }) { (idx, name) ->
+                            Row(Modifier.fillMaxWidth().height(28.dp).padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("🎹", fontSize = 11.sp)
+                                Text(name, color = Pal.text, fontSize = 11.sp, modifier = Modifier.weight(1f), maxLines = 1)
+                                Btn("Load", false, Modifier.width(44.dp).height(22.dp), Pal.orange) {
+                                    val tr = target?.takeIf { it.isInst } ?: run { ui.addTrack(1); ui.tracks.lastOrNull { it.exists } }
+                                    if (tr != null) { ui.selTrack = tr.id; ui.setInstType(tr, idx) }
+                                }
+                            }
+                        }
+                    }
+                } else if (LiveBrowserState.selCategory == 6 && LiveBrowserState.selCollection < 0) {
+                    LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
+                        items(Names.fx.mapIndexed { i, n -> i to n }.filter { b.query.isBlank() || it.second.contains(b.query, ignoreCase = true) }) { (idx, name) ->
+                            Row(Modifier.fillMaxWidth().height(28.dp).padding(horizontal = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text("🎛", fontSize = 11.sp)
+                                Text(name, color = Pal.text, fontSize = 11.sp, modifier = Modifier.weight(1f), maxLines = 1)
+                                Btn("+ FX", false, Modifier.width(44.dp).height(22.dp), Pal.blue) {
+                                    val tr = target ?: ui.tracks.firstOrNull { it.exists }
+                                    if (tr != null) { val freeSlot = (0 until 4).firstOrNull { tr.cfg[17 + it].toInt() < 0 } ?: 0; ui.setFxType(tr, freeSlot, idx); LiveUi.openDetail(1) }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    val rawList = if (b.src == 1) b.project else if (b.flat) b.picked else b.entries
+                    val filtered = rawList.filter { e ->
+                        val qOk = b.query.isBlank() || e.name.contains(b.query, ignoreCase = true)
+                        val cOk = LiveBrowserState.selCollection < 0 || LiveBrowserState.tags[e.docId] == LiveBrowserState.selCollection
+                        val ext = e.name.substringAfterLast('.', "").lowercase(); val low = e.name.lowercase()
+                        val catOk = e.isDir || when (LiveBrowserState.selCategory) {
+                            1 -> ext in listOf("wav", "flac", "mp3", "ogg", "m4a", "aac", "opus")
+                            2 -> ext in listOf("wav", "flac", "mp3", "ogg") && listOf("kick", "snare", "hat", "clap", "tom", "perc", "drum", "808", "909", "rim", "cym").any { it in low }
+                            3 -> ext in listOf("mid", "midi")
+                            4 -> isVideoFileName(e.name)
+                            else -> true
+                        }
+                        qOk && cOk && catOk
+                    }.let { l -> if (b.simRef != null && !b.flat && b.src != 1) l.sortedWith(compareBy({ !it.isDir }, { -(b.simScore[it.docId] ?: -1f) })) else l }
+                    LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
+                        items(filtered) { e ->
+                            val tagIdx = LiveBrowserState.tags[e.docId] ?: -1
+                            Row(Modifier.fillMaxWidth().height(28.dp).pointerInput(e.docId, b.autoPrev) { detectTapGestures(onTap = { if (e.isDir) { b.stack.add(e.docId to e.name); ui.browserRefresh() } else if (b.autoPrev && e.name.substringAfterLast('.', "").lowercase().let { it != "mid" && it != "midi" }) ui.browserPreview(e) }, onDoubleTap = { if (!e.isDir) { if (isVideoFileName(e.name)) ui.loadVideoFromBrowser(e.name, e.uri) else ui.smartLoad(e) } }) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                if (!e.isDir) {
+                                    Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(if (tagIdx in 0..6) LiveBrowserState.colColors[tagIdx] else Pal.line.copy(alpha = 0.4f))
+                                        .clickable {
+                                            val next = if (LiveBrowserState.selCollection >= 0) (if (tagIdx == LiveBrowserState.selCollection) -1 else LiveBrowserState.selCollection) else (if (tagIdx >= 6) -1 else tagIdx + 1)
+                                            if (next < 0) LiveBrowserState.tags.remove(e.docId) else LiveBrowserState.tags[e.docId] = next
+                                        })
+                                }
+                                if (e.isDir) Text("📁", fontSize = 12.sp, modifier = Modifier.width(24.dp))
+                                else Btn(if (b.previewing == e.docId) "■" else "▶", b.previewing == e.docId, Modifier.width(24.dp).height(22.dp), Pal.green) { if (e.name.substringAfterLast('.', "").lowercase().let { it != "mid" && it != "midi" }) ui.browserPreview(e) }
+                                Text(e.name, color = Pal.text, fontWeight = if (e.isDir) androidx.compose.ui.text.font.FontWeight.Bold else null, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                val isMid = e.name.substringAfterLast('.', "").lowercase().let { it == "mid" || it == "midi" }
+                                val isVid = isVideoFileName(e.name)
+                                if (!e.isDir && b.simRef != null && !b.flat && b.src != 1) b.simScore[e.docId]?.let { sc -> Text("${sc.roundToInt()}%", color = if (e.docId == b.simRef) Pal.orange else Pal.green, fontSize = 10.sp, modifier = Modifier.width(34.dp)) }
+                                if (!e.isDir && !isMid && !isVid && !b.flat && b.src != 1) Btn("≈", b.simRef == e.docId, Modifier.width(24.dp).height(22.dp), Pal.orange) { ui.browserSimilar(e) }
+                                if (!e.isDir) Btn(if (isVid) "🎬" else "Load", false, Modifier.width(38.dp).height(22.dp), if (isVid) Pal.orange else Pal.blue) { if (isVid) ui.loadVideoFromBrowser(e.name, e.uri) else ui.smartLoad(e) }
+                            }
+                        }
+                    }
                 }
             }
         }
