@@ -107,6 +107,26 @@ val CLIP_IDX = mapOf(Native.C_GAIN to 6, Native.C_TRANSPOSE to 7, Native.C_LOOP 
     Native.C_LEGATO to 10, Native.C_LQ to 11, Native.C_ACTA to 12, Native.C_ACTB to 13, Native.C_CHANCE to 14, Native.C_REPEATS to 15,
     Native.C_RELEASE to 16, Native.C_START to 4, Native.C_REVERSE to 18, Native.C_BPM to 2, Native.C_DETUNE to 19, Native.C_ENV to 20, Native.C_ENVD to 21, Native.C_LSTART to 22, Native.C_FADE to 23, Native.C_FADEIN to 24, Native.C_LEND to 25, Native.C_BENV to 26, Native.C_BMODE to 27, Native.C_FORM to 28, Native.C_PENV to 29)
 
+object CaptureAuto {
+    var armed by mutableStateOf(false)
+    private var lastKey = ""
+    private var lastBeat = -1f
+    fun record(ui: UiState, trackId: Int, laneParam: Int, v: Float) {
+        if (!armed || !ui.playing || !ui.arr.on) return
+        val b = ((ui.snap[0] * 4f).toInt() / 4f).coerceAtLeast(0f)
+        val key = "$trackId:$laneParam"
+        if (key == lastKey && kotlin.math.abs(b - lastBeat) < 0.01f) return
+        lastKey = key; lastBeat = b
+        val ln = ui.arr.lane(trackId, laneParam)
+        val idx = ln.pts.indexOfFirst { kotlin.math.abs(it.beat - b) < 0.05f }
+        if (idx >= 0) ln.pts[idx] = AutoPt(b, v, ln.pts[idx].hold)
+        else if (ln.pts.size < 64) ln.pts.add(AutoPt(b, v))
+        if (trackId >= 0) ui.selTrack = trackId
+        ui.arr.laneParam = laneParam
+        ui.arrPush()
+    }
+}
+
 class TrackUi(val id: Int) {
     var name by mutableStateOf("Track")
     var color by mutableIntStateOf(0)
@@ -386,6 +406,8 @@ class UiState(val ctx: Context) {
     fun setTrack(t: TrackUi, p: Int, v: Float) {
         val idx = intArrayOf(3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 2, 1, 172, 173, 174, 175)[p]; val before = t.cfg[idx]
         applyTrack(t, p, v)
+        val lp = when (p) { Native.T_VOL -> 0; Native.T_PAN -> 1; Native.T_SENDA -> 2; Native.T_SENDB -> 3; else -> -1 }
+        if (lp >= 0) CaptureAuto.record(this, t.id, lp, v)
         val label = when (p) { Native.T_VOL -> "Volume"; Native.T_PAN -> "Pan"; Native.T_SENDA -> "Send A"; Native.T_SENDB -> "Send B"; Native.T_ACTIVE -> "Track on/off"; Native.T_SOLO -> "Solo"; Native.T_XF -> "Crossfader assign"; Native.T_DELAY -> "Track Delay"; Native.T_PREA -> "Send A Pre/Post"; Native.T_PREB -> "Send B Pre/Post"; else -> null }
         if (label != null && before != v) hist.record("t:${t.id}:$p", "${t.name}: $label", { applyTrack(t, p, before) }, { applyTrack(t, p, v) })
     }
@@ -436,6 +458,7 @@ class UiState(val ctx: Context) {
     fun clearRoute(t: TrackUi, r: Int) { Native.c(Native.OP_ROUTE_CLEAR, t.id, r); t.cfg = t.cfg.copyOf().also { val q = 132 + r * 5; for (k in 0..4) it[q + k] = 0f } }
     fun setRet(r: Int, p: Int, v: Float) { Native.c(Native.OP_RET_SET, r, p, 0, v); project = project.copyOf().also { it[if (p == 0) 2 + r else 4 + r * 3 + (p - 1)] = v } }
     fun setMaster(p: Int, v: Float) {
+        if (p == 0) CaptureAuto.record(this, -1, 5, v)
         Native.c(Native.OP_MASTER_SET, 0, p, 0, v)
         val i = when (p) { 0 -> 10; 1 -> 11; 2 -> 13; 3 -> 14; 4 -> 12; 5 -> 15; 7 -> 19; 8 -> 52; 9 -> 53; 10 -> 54; 11 -> 55; else -> 16 }
         project = project.copyOf().also { it[i] = v }
